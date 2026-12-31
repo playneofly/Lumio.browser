@@ -53,7 +53,7 @@ class MainActivity : Activity() {
 
         address = EditText(this).apply {
             hint = "Search with Google"
-            singleLine = true
+            isSingleLine = true
             textSize = 15f
             setPadding(16, 0, 12, 0)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
