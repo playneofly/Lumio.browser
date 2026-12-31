@@ -4,16 +4,48 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-class PaperRepository(context: Context) {
+class VortexRepository(context: Context) {
+    // Reuse existing preferences store so user bookmarks, history, tabs, and language are preserved.
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun loadThemeMode(): ThemeMode {
-        val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
-        return runCatching { ThemeMode.valueOf(raw ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM)
+    fun loadAccentPreset(): AccentPreset {
+        val raw = prefs.getString(KEY_ACCENT, AccentPreset.CRIMSON.name)
+        return runCatching { AccentPreset.valueOf(raw ?: AccentPreset.CRIMSON.name) }
+            .getOrDefault(AccentPreset.CRIMSON)
     }
 
-    fun saveThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    fun saveAccentPreset(preset: AccentPreset) {
+        prefs.edit().putString(KEY_ACCENT, preset.name).apply()
+    }
+
+    fun loadEffectsEnabled(): Boolean = prefs.getBoolean(KEY_EFFECTS_ENABLED, true)
+
+    fun saveEffectsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EFFECTS_ENABLED, enabled).apply()
+    }
+
+    fun loadSoundsEnabled(): Boolean = prefs.getBoolean(KEY_SOUNDS_ENABLED, false)
+
+    fun saveSoundsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOUNDS_ENABLED, enabled).apply()
+    }
+
+    fun loadHapticsEnabled(): Boolean = prefs.getBoolean(KEY_HAPTICS_ENABLED, true)
+
+    fun saveHapticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
+    }
+
+    fun loadAdBlockEnabled(): Boolean = prefs.getBoolean(KEY_AD_BLOCK_ENABLED, true)
+
+    fun saveAdBlockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AD_BLOCK_ENABLED, enabled).apply()
+    }
+
+    fun loadTotalBlockedCount(): Int = prefs.getInt(KEY_BLOCKED_COUNT, 0)
+
+    fun saveTotalBlockedCount(count: Int) {
+        prefs.edit().putInt(KEY_BLOCKED_COUNT, count.coerceAtLeast(0)).apply()
     }
 
     fun loadLanguage(): AppLanguage {
@@ -21,8 +53,7 @@ class PaperRepository(context: Context) {
         if (raw != null) {
             return runCatching { AppLanguage.valueOf(raw) }.getOrDefault(AppLanguage.EN)
         }
-        val sysLang = java.util.Locale.getDefault().language
-        return if (sysLang == "fa") AppLanguage.FA else AppLanguage.EN
+        return if (java.util.Locale.getDefault().language == "fa") AppLanguage.FA else AppLanguage.EN
     }
 
     fun saveLanguage(language: AppLanguage) {
@@ -36,21 +67,14 @@ class PaperRepository(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    val title = obj.optString("title")
-                    val url = obj.optString("url")
-                    // Replace legacy Brave shortcut if it remained persisted from older version
-                    if (title.equals("Brave", ignoreCase = true) && url.contains("brave.com", ignoreCase = true)) {
-                        add(ShortcutItem(id = "sc_wiktionary", title = "Dictionary", url = "https://www.wiktionary.org", colorIndex = 0))
-                    } else {
-                        add(
-                            ShortcutItem(
-                                id = obj.optString("id"),
-                                title = title,
-                                url = url,
-                                colorIndex = obj.optInt("colorIndex", i)
-                            )
+                    add(
+                        ShortcutItem(
+                            id = obj.optString("id"),
+                            title = obj.optString("title"),
+                            url = obj.optString("url"),
+                            colorIndex = obj.optInt("colorIndex", i)
                         )
-                    }
+                    )
                 }
             }.ifEmpty { defaultShortcuts() }
         }.getOrDefault(defaultShortcuts())
@@ -79,10 +103,10 @@ class PaperRepository(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    val rawMode = obj.optString("contentMode", TabContentMode.HOME.name)
-                    val mode = when (rawMode) {
-                        TabContentMode.WEB.name -> TabContentMode.WEB
-                        else -> TabContentMode.HOME
+                    val mode = if (obj.optString("contentMode") == TabContentMode.WEB.name) {
+                        TabContentMode.WEB
+                    } else {
+                        TabContentMode.HOME
                     }
                     add(
                         BrowserTab(
@@ -194,38 +218,74 @@ class PaperRepository(context: Context) {
         prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
     }
 
-    fun clearHistory() {
-        prefs.edit().remove(KEY_HISTORY).apply()
+    fun loadDownloads(): List<DownloadItem> {
+        val raw = prefs.getString(KEY_DOWNLOADS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        DownloadItem(
+                            id = obj.optString("id"),
+                            fileName = obj.optString("fileName"),
+                            url = obj.optString("url"),
+                            mimeType = obj.optString("mimeType"),
+                            timestamp = obj.optLong("timestamp", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
-    fun clearBookmarks() {
-        prefs.edit().remove(KEY_BOOKMARKS).apply()
+    fun saveDownloads(items: List<DownloadItem>) {
+        val arr = JSONArray()
+        items.take(150).forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("fileName", item.fileName)
+                    put("url", item.url)
+                    put("mimeType", item.mimeType)
+                    put("timestamp", item.timestamp)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_DOWNLOADS, arr.toString()).apply()
     }
 
-    fun clearTabs() {
-        prefs.edit().remove(KEY_TABS).remove(KEY_ACTIVE_TAB_ID).apply()
-    }
+    fun clearHistory() = prefs.edit().remove(KEY_HISTORY).apply()
+    fun clearBookmarks() = prefs.edit().remove(KEY_BOOKMARKS).apply()
+    fun clearDownloads() = prefs.edit().remove(KEY_DOWNLOADS).apply()
+    fun clearTabs() = prefs.edit().remove(KEY_TABS).remove(KEY_ACTIVE_TAB_ID).apply()
 
     fun clearAll() {
         prefs.edit()
             .remove(KEY_HISTORY)
             .remove(KEY_BOOKMARKS)
+            .remove(KEY_DOWNLOADS)
             .remove(KEY_TABS)
             .remove(KEY_ACTIVE_TAB_ID)
             .remove(KEY_SHORTCUTS)
-            .remove(LEGACY_API_KEY)
+            .remove(KEY_BLOCKED_COUNT)
             .apply()
     }
 
     private companion object {
         const val PREFS_NAME = "paper_browser_prefs"
-        const val LEGACY_API_KEY = "brave_api_key"
-        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_ACCENT = "vortex_accent"
+        const val KEY_EFFECTS_ENABLED = "vortex_effects_enabled"
+        const val KEY_SOUNDS_ENABLED = "vortex_sounds_enabled"
+        const val KEY_HAPTICS_ENABLED = "vortex_haptics_enabled"
+        const val KEY_AD_BLOCK_ENABLED = "vortex_adblock_enabled"
+        const val KEY_BLOCKED_COUNT = "vortex_blocked_count"
         const val KEY_LANGUAGE = "language"
         const val KEY_SHORTCUTS = "shortcuts"
         const val KEY_TABS = "tabs"
         const val KEY_ACTIVE_TAB_ID = "active_tab_id"
         const val KEY_BOOKMARKS = "bookmarks"
         const val KEY_HISTORY = "history"
+        const val KEY_DOWNLOADS = "downloads"
     }
 }

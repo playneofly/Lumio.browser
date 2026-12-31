@@ -1,6 +1,6 @@
 <resources>
-    <style name="Theme.PaperBrowser" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#161618</item>
+    <style name="Theme.VortexBrowser" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#060910</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

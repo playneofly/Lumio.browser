@@ -1,6 +1,5 @@
 package com.lumio.browser.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,19 +12,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,52 +50,53 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lumio.browser.ui.i18n.LocalPaperStrings
-import com.lumio.browser.ui.theme.LocalPaperPalette
+import com.lumio.browser.ui.i18n.LocalVortexStrings
+import com.lumio.browser.ui.theme.LocalVortexEffects
+import com.lumio.browser.ui.theme.LocalVortexPalette
 
 @Composable
-fun BrowserTopBar(
+fun VortexTopBar(
     addressText: String,
     isHttps: Boolean,
     isLoading: Boolean,
     progress: Int,
+    shieldActive: Boolean,
+    blockedCount: Int,
     onAddressSubmit: (String) -> Unit,
     onReloadOrStop: () -> Unit,
+    onOpenControlPanel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalPaperPalette.current
-    val strings = LocalPaperStrings.current
+    val palette = LocalVortexPalette.current
+    val strings = LocalVortexStrings.current
+    val effects = LocalVortexEffects.current
     val focusManager = LocalFocusManager.current
     var draft by remember(addressText) { mutableStateOf(addressText) }
     var focused by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            // Address bar with angled cut corners
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .paperCardSurface(
+                    .vortexPanel(
                         fillColor = palette.surface,
-                        outlineColor = palette.ink,
-                        shadowColor = palette.shadow,
-                        cornerRadius = 15.dp,
-                        borderWidth = 2.dp,
-                        shadowOffsetX = 3.dp,
-                        shadowOffsetY = 3.dp,
-                        wobble = 0.9.dp,
-                        seed = 11
+                        borderColor = if (focused) palette.accent else palette.surfaceStroke,
+                        glowColor = palette.accentGlow,
+                        cutSize = 9.dp,
+                        borderWidth = if (focused) 1.6.dp else 1.2.dp,
+                        glowEnabled = effects.effectsEnabled && focused
                     )
-                    .clip(RoundedCornerShape(15.dp))
-                    .padding(horizontal = 12.dp),
+                    .clip(CutCornerShape(topStart = 9.dp, bottomEnd = 9.dp))
+                    .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(
@@ -104,8 +106,8 @@ fun BrowserTopBar(
                     Icon(
                         imageVector = if (isHttps && !focused) Icons.Rounded.Lock else Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = if (isHttps && !focused) palette.mint else palette.inkMuted,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isHttps && !focused) palette.success else palette.accent,
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
@@ -113,7 +115,7 @@ fun BrowserTopBar(
                             Text(
                                 text = strings.addressPlaceholder,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = palette.inkMuted,
+                                color = palette.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -123,10 +125,10 @@ fun BrowserTopBar(
                             onValueChange = { draft = it },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = palette.ink,
+                                color = palette.textPrimary,
                                 fontWeight = FontWeight.Medium
                             ),
-                            cursorBrush = SolidColor(palette.ink),
+                            cursorBrush = SolidColor(palette.accent),
                             keyboardOptions = KeyboardOptions(
                                 imeAction = ImeAction.Go,
                                 keyboardType = KeyboardType.Uri
@@ -139,12 +141,11 @@ fun BrowserTopBar(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("toolbar_address_input")
-                                .onFocusChanged { state ->
-                                    focused = state.isFocused
-                                }
+                                .testTag("address_input")
+                                .onFocusChanged { focused = it.isFocused }
                         )
                     }
+
                     if (draft.isNotEmpty() && focused) {
                         Box(
                             modifier = Modifier
@@ -160,59 +161,62 @@ fun BrowserTopBar(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = strings.close,
-                                tint = palette.inkMuted,
-                                modifier = Modifier.size(18.dp)
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(17.dp)
                             )
+                        }
+                    } else if (shieldActive) {
+                        // Compact shield counter badge
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onOpenControlPanel
+                                )
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = strings.shieldTitle,
+                                tint = palette.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            if (blockedCount > 0) {
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = if (blockedCount > 99) "99+" else blockedCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            PaperIconButton(
+            VortexIconButton(
                 icon = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
                 contentDescription = if (isLoading) strings.stop else strings.reload,
                 onClick = onReloadOrStop,
-                containerColor = if (isLoading) palette.coral else palette.sky,
-                contentColor = palette.onPastel,
-                visualSize = 42.dp,
-                seed = 13,
-                modifier = Modifier.testTag("toolbar_reload_button")
+                highlighted = isLoading,
+                visualSize = 40.dp,
+                modifier = Modifier.testTag("reload_button")
             )
         }
 
         if (isLoading) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .paperCardSurface(
-                        fillColor = palette.surfaceAlt,
-                        outlineColor = palette.ink,
-                        shadowColor = palette.shadow,
-                        cornerRadius = 4.dp,
-                        borderWidth = 1.2.dp,
-                        shadowOffsetX = 0.dp,
-                        shadowOffsetY = 0.dp,
-                        wobble = 0.4.dp,
-                        seed = 17
-                    )
-                    .clip(RoundedCornerShape(4.dp))
-            ) {
-                val fraction = (progress / 100f).coerceIn(0.08f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(6.dp)
-                        .background(palette.coral)
-                )
-            }
+            VortexLoadBar(progress = progress)
         }
     }
 }
 
 @Composable
-fun BrowserBottomBar(
+fun VortexBottomBar(
     canGoBack: Boolean,
     canGoForward: Boolean,
     tabCount: Int,
@@ -220,93 +224,99 @@ fun BrowserBottomBar(
     onForward: () -> Unit,
     onHome: () -> Unit,
     onTabs: () -> Unit,
-    onMenu: () -> Unit,
+    onSidePanel: () -> Unit,
+    onControlPanel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalPaperPalette.current
-    val strings = LocalPaperStrings.current
+    val palette = LocalVortexPalette.current
+    val strings = LocalVortexStrings.current
+    val effects = LocalVortexEffects.current
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .vortexPanel(
+                fillColor = palette.surface.copy(alpha = 0.96f),
+                borderColor = palette.surfaceStroke,
+                glowColor = palette.accent.copy(alpha = 0.22f),
+                cutSize = 0.dp,
+                borderWidth = 1.dp,
+                glowEnabled = false
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PaperIconButton(
+        VortexIconButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = strings.back,
             onClick = onBack,
             enabled = canGoBack,
-            containerColor = palette.surface,
-            visualSize = 40.dp,
-            seed = 21,
-            modifier = Modifier.testTag("toolbar_back_button")
+            visualSize = 38.dp,
+            modifier = Modifier.testTag("nav_back")
         )
-
-        PaperIconButton(
+        VortexIconButton(
             icon = Icons.AutoMirrored.Rounded.ArrowForward,
             contentDescription = strings.forward,
             onClick = onForward,
             enabled = canGoForward,
-            containerColor = palette.surface,
-            visualSize = 40.dp,
-            seed = 22,
-            modifier = Modifier.testTag("toolbar_forward_button")
+            visualSize = 38.dp,
+            modifier = Modifier.testTag("nav_forward")
         )
-
-        PaperIconButton(
+        VortexIconButton(
             icon = Icons.Rounded.Home,
             contentDescription = strings.home,
             onClick = onHome,
-            containerColor = palette.yellow,
-            contentColor = palette.onPastel,
-            visualSize = 42.dp,
-            seed = 23,
-            modifier = Modifier.testTag("toolbar_home_button")
+            highlighted = true,
+            visualSize = 40.dp,
+            modifier = Modifier.testTag("nav_home")
         )
-
-        // Stacked-paper tab counter button
+        // Angled tab counter
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .squashClickable(onClick = onTabs)
-                .testTag("toolbar_tabs_button"),
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onTabs
+                )
+                .testTag("nav_tabs"),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .paperCardSurface(
-                        fillColor = palette.mint,
-                        outlineColor = palette.ink,
-                        shadowColor = palette.shadow,
-                        cornerRadius = 11.dp,
-                        borderWidth = 1.9.dp,
-                        shadowOffsetX = 3.dp,
-                        shadowOffsetY = 3.dp,
-                        wobble = 0.8.dp,
-                        seed = 24
+                    .size(38.dp)
+                    .vortexPanel(
+                        fillColor = palette.surfaceElevated,
+                        borderColor = palette.accent,
+                        glowColor = palette.accentGlow,
+                        cutSize = 8.dp,
+                        borderWidth = 1.5.dp,
+                        glowEnabled = effects.effectsEnabled
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (tabCount > 99) "99+" else tabCount.toString(),
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                    color = palette.onPastel
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                    color = palette.accent
                 )
             }
         }
-
-        PaperIconButton(
-            icon = Icons.Rounded.MoreVert,
-            contentDescription = strings.menu,
-            onClick = onMenu,
-            containerColor = palette.lavender,
-            contentColor = palette.onPastel,
-            visualSize = 40.dp,
-            seed = 25,
-            modifier = Modifier.testTag("toolbar_menu_button")
+        VortexIconButton(
+            icon = Icons.Rounded.Bookmarks,
+            contentDescription = strings.sidePanel,
+            onClick = onSidePanel,
+            visualSize = 38.dp,
+            modifier = Modifier.testTag("nav_library")
+        )
+        VortexIconButton(
+            icon = Icons.Rounded.Tune,
+            contentDescription = strings.controlPanel,
+            onClick = onControlPanel,
+            visualSize = 38.dp,
+            modifier = Modifier.testTag("nav_control")
         )
     }
 }

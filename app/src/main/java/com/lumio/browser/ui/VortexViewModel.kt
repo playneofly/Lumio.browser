@@ -3,16 +3,18 @@ package com.lumio.browser.ui
 import android.app.Application
 import android.webkit.CookieManager
 import androidx.lifecycle.AndroidViewModel
+import com.lumio.browser.data.AccentPreset
 import com.lumio.browser.data.ActiveScreen
 import com.lumio.browser.data.AppLanguage
 import com.lumio.browser.data.BookmarkItem
 import com.lumio.browser.data.BrowserTab
+import com.lumio.browser.data.DownloadItem
 import com.lumio.browser.data.HistoryItem
 import com.lumio.browser.data.PageErrorInfo
-import com.lumio.browser.data.PaperRepository
 import com.lumio.browser.data.ShortcutItem
+import com.lumio.browser.data.SidePanelTab
 import com.lumio.browser.data.TabContentMode
-import com.lumio.browser.data.ThemeMode
+import com.lumio.browser.data.VortexRepository
 import com.lumio.browser.data.defaultShortcuts
 import com.lumio.browser.search.UrlUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,39 +22,53 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-data class PaperBrowserUiState(
+data class VortexUiState(
     val tabs: List<BrowserTab> = listOf(BrowserTab(colorIndex = 0)),
     val activeTabId: String = "",
     val activeScreen: ActiveScreen = ActiveScreen.BROWSER,
     val shortcuts: List<ShortcutItem> = defaultShortcuts(),
     val bookmarks: List<BookmarkItem> = emptyList(),
     val history: List<HistoryItem> = emptyList(),
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val downloads: List<DownloadItem> = emptyList(),
+    val accentPreset: AccentPreset = AccentPreset.CRIMSON,
+    val effectsEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val soundsEnabled: Boolean = false,
+    val adBlockEnabled: Boolean = true,
+    val totalBlockedCount: Int = 0,
     val language: AppLanguage = AppLanguage.EN,
-    val showMenu: Boolean = false,
+    val showSidePanel: Boolean = false,
+    val sidePanelTab: SidePanelTab = SidePanelTab.BOOKMARKS,
+    val showControlPanel: Boolean = false,
     val showAddBookmarkDialog: Boolean = false
 ) {
     val activeTab: BrowserTab
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
 }
 
-class PaperBrowserViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = PaperRepository(application.applicationContext)
+class VortexViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = VortexRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(loadInitialState())
-    val uiState: StateFlow<PaperBrowserUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<VortexUiState> = _uiState.asStateFlow()
 
-    private fun loadInitialState(): PaperBrowserUiState {
+    private fun loadInitialState(): VortexUiState {
         val (loadedTabs, savedActiveId) = repository.loadTabs()
         val tabs = if (loadedTabs.isNotEmpty()) loadedTabs else listOf(BrowserTab(colorIndex = 0))
         val activeId = savedActiveId?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.first().id
-        return PaperBrowserUiState(
+        return VortexUiState(
             tabs = tabs,
             activeTabId = activeId,
             shortcuts = repository.loadShortcuts(),
             bookmarks = repository.loadBookmarks(),
             history = repository.loadHistory(),
-            themeMode = repository.loadThemeMode(),
+            downloads = repository.loadDownloads(),
+            accentPreset = repository.loadAccentPreset(),
+            effectsEnabled = repository.loadEffectsEnabled(),
+            hapticsEnabled = repository.loadHapticsEnabled(),
+            soundsEnabled = repository.loadSoundsEnabled(),
+            adBlockEnabled = repository.loadAdBlockEnabled(),
+            totalBlockedCount = repository.loadTotalBlockedCount(),
             language = repository.loadLanguage()
         )
     }
@@ -64,24 +80,35 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
 
     private fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         _uiState.update { state ->
-            val updated = state.tabs.map { if (it.id == tabId) transform(it) else it }
-            state.copy(tabs = updated)
+            state.copy(tabs = state.tabs.map { if (it.id == tabId) transform(it) else it })
         }
     }
 
     fun navigateToScreen(screen: ActiveScreen) {
-        _uiState.update { it.copy(activeScreen = screen, showMenu = false) }
+        _uiState.update { it.copy(activeScreen = screen, showSidePanel = false, showControlPanel = false) }
     }
 
-    fun setMenuVisible(visible: Boolean) {
-        _uiState.update { it.copy(showMenu = visible) }
+    fun openSidePanel(tab: SidePanelTab = _uiState.value.sidePanelTab) {
+        _uiState.update { it.copy(showSidePanel = true, sidePanelTab = tab, showControlPanel = false) }
+    }
+
+    fun closeSidePanel() {
+        _uiState.update { it.copy(showSidePanel = false) }
+    }
+
+    fun setSidePanelTab(tab: SidePanelTab) {
+        _uiState.update { it.copy(sidePanelTab = tab) }
+    }
+
+    fun setControlPanelVisible(visible: Boolean) {
+        _uiState.update { it.copy(showControlPanel = visible, showSidePanel = if (visible) false else it.showSidePanel) }
     }
 
     fun setAddBookmarkDialogVisible(visible: Boolean) {
-        _uiState.update { it.copy(showAddBookmarkDialog = visible, showMenu = false) }
+        _uiState.update { it.copy(showAddBookmarkDialog = visible) }
     }
 
-    fun addTab(openHome: Boolean = true, initialUrl: String? = null) {
+    fun addTab(initialUrl: String? = null) {
         val nextColor = _uiState.value.tabs.size
         val tab = if (!initialUrl.isNullOrBlank()) {
             val normalized = UrlUtils.normalizeUrl(initialUrl)
@@ -97,55 +124,50 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
         } else {
             BrowserTab(colorIndex = nextColor, contentMode = TabContentMode.HOME)
         }
-        _uiState.update { state ->
-            state.copy(
-                tabs = state.tabs + tab,
+        _uiState.update {
+            it.copy(
+                tabs = it.tabs + tab,
                 activeTabId = tab.id,
-                activeScreen = if (openHome || initialUrl != null) ActiveScreen.BROWSER else state.activeScreen,
-                showMenu = false
+                activeScreen = ActiveScreen.BROWSER,
+                showSidePanel = false,
+                showControlPanel = false
             )
         }
         persistTabs()
     }
 
     fun selectTab(tabId: String) {
-        _uiState.update { state ->
-            if (state.tabs.none { it.id == tabId }) state
-            else state.copy(activeTabId = tabId, activeScreen = ActiveScreen.BROWSER)
+        _uiState.update {
+            if (it.tabs.none { t -> t.id == tabId }) it
+            else it.copy(activeTabId = tabId, activeScreen = ActiveScreen.BROWSER)
         }
         persistTabs()
     }
 
-    fun closeTab(tabId: String): Boolean {
-        var closedAll = false
+    fun closeTab(tabId: String) {
         _uiState.update { state ->
             val remaining = state.tabs.filterNot { it.id == tabId }
             if (remaining.isEmpty()) {
-                closedAll = true
                 val fresh = BrowserTab(colorIndex = 0)
                 state.copy(tabs = listOf(fresh), activeTabId = fresh.id)
             } else {
-                val nextActive = if (state.activeTabId == tabId) {
-                    remaining.last().id
-                } else state.activeTabId
+                val nextActive = if (state.activeTabId == tabId) remaining.last().id else state.activeTabId
                 state.copy(tabs = remaining, activeTabId = nextActive)
             }
         }
         persistTabs()
-        return closedAll
     }
 
     fun submitInput(rawInput: String, targetTabId: String = _uiState.value.activeTabId): String? {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return null
-
         return if (UrlUtils.isLikelyUrl(trimmed)) {
             val url = UrlUtils.normalizeUrl(trimmed)
-            openUrl(url = url, title = UrlUtils.extractDisplayDomain(url), targetTabId = targetTabId)
+            openUrl(url, UrlUtils.extractDisplayDomain(url), targetTabId)
             url
         } else {
             val searchUrl = UrlUtils.buildSearchUrl(trimmed)
-            openUrl(url = searchUrl, title = trimmed, searchQueryOverride = trimmed, targetTabId = targetTabId)
+            openUrl(searchUrl, trimmed, targetTabId, searchQueryOverride = trimmed)
             searchUrl
         }
     }
@@ -167,11 +189,19 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
                 contentMode = TabContentMode.WEB,
                 isLoading = true,
                 progress = 10,
+                blockedOnTab = 0,
                 errorInfo = null,
                 lastUpdated = System.currentTimeMillis()
             )
         }
-        _uiState.update { it.copy(activeTabId = targetTabId, activeScreen = ActiveScreen.BROWSER, showMenu = false) }
+        _uiState.update {
+            it.copy(
+                activeTabId = targetTabId,
+                activeScreen = ActiveScreen.BROWSER,
+                showSidePanel = false,
+                showControlPanel = false
+            )
+        }
         persistTabs()
     }
 
@@ -184,13 +214,25 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
                 contentMode = TabContentMode.HOME,
                 isLoading = false,
                 progress = 0,
+                blockedOnTab = 0,
                 errorInfo = null,
                 canGoBack = false,
                 canGoForward = false
             )
         }
-        _uiState.update { it.copy(activeScreen = ActiveScreen.BROWSER, showMenu = false) }
+        _uiState.update { it.copy(activeScreen = ActiveScreen.BROWSER, showSidePanel = false, showControlPanel = false) }
         persistTabs()
+    }
+
+    fun recordBlockedRequest(tabId: String) {
+        _uiState.update { state ->
+            val newTotal = state.totalBlockedCount + 1
+            repository.saveTotalBlockedCount(newTotal)
+            state.copy(
+                totalBlockedCount = newTotal,
+                tabs = state.tabs.map { if (it.id == tabId) it.copy(blockedOnTab = it.blockedOnTab + 1) else it }
+            )
+        }
     }
 
     fun onWebPageStarted(tabId: String, url: String) {
@@ -216,11 +258,7 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
         var recordTitle = title
         updateTab(tabId) { tab ->
             if (tab.contentMode == TabContentMode.WEB) {
-                val safeTitle = if (query.isNotBlank()) {
-                    query
-                } else {
-                    title.ifBlank { tab.title.ifBlank { UrlUtils.extractDisplayDomain(url) } }
-                }
+                val safeTitle = if (query.isNotBlank()) query else title.ifBlank { tab.title.ifBlank { UrlUtils.extractDisplayDomain(url) } }
                 recordTitle = safeTitle
                 shouldRecord = url.startsWith("http://") || url.startsWith("https://")
                 tab.copy(
@@ -236,7 +274,7 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
             } else tab
         }
         if (shouldRecord) {
-            addHistoryEntry(title = recordTitle, url = url)
+            addHistoryEntry(recordTitle, url)
         }
         persistTabs()
     }
@@ -259,12 +297,7 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
 
     fun onWebError(tabId: String, error: PageErrorInfo) {
         updateTab(tabId) {
-            it.copy(
-                isLoading = false,
-                progress = 0,
-                contentMode = TabContentMode.ERROR,
-                errorInfo = error
-            )
+            it.copy(isLoading = false, progress = 0, contentMode = TabContentMode.ERROR, errorInfo = error)
         }
     }
 
@@ -275,11 +308,7 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
             val updated = if (id != null) {
                 state.shortcuts.map { if (it.id == id) it.copy(title = title, url = normalized) else it }
             } else {
-                state.shortcuts + ShortcutItem(
-                    title = title,
-                    url = normalized,
-                    colorIndex = state.shortcuts.size
-                )
+                state.shortcuts + ShortcutItem(title = title, url = normalized, colorIndex = state.shortcuts.size)
             }
             repository.saveShortcuts(updated)
             state.copy(shortcuts = updated)
@@ -303,19 +332,13 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
     fun addOrUpdateBookmark(title: String, url: String) {
         val normalized = UrlUtils.normalizeUrl(url)
         _uiState.update { state ->
-            val existingIdx = state.bookmarks.indexOfFirst { it.url.equals(normalized, ignoreCase = true) }
-            val updated = if (existingIdx >= 0) {
-                state.bookmarks.mapIndexed { idx, item ->
-                    if (idx == existingIdx) item.copy(title = title.ifBlank { item.title }) else item
+            val idx = state.bookmarks.indexOfFirst { it.url.equals(normalized, ignoreCase = true) }
+            val updated = if (idx >= 0) {
+                state.bookmarks.mapIndexed { i, item ->
+                    if (i == idx) item.copy(title = title.ifBlank { item.title }) else item
                 }
             } else {
-                listOf(
-                    BookmarkItem(
-                        title = title.ifBlank { UrlUtils.extractDisplayDomain(normalized) },
-                        url = normalized,
-                        colorIndex = state.bookmarks.size
-                    )
-                ) + state.bookmarks
+                listOf(BookmarkItem(title = title.ifBlank { UrlUtils.extractDisplayDomain(normalized) }, url = normalized)) + state.bookmarks
             }
             repository.saveBookmarks(updated)
             state.copy(bookmarks = updated, showAddBookmarkDialog = false)
@@ -359,6 +382,54 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    // Downloads
+    fun recordDownload(fileName: String, url: String, mimeType: String) {
+        _uiState.update { state ->
+            val updated = (listOf(DownloadItem(fileName = fileName, url = url, mimeType = mimeType)) + state.downloads).take(150)
+            repository.saveDownloads(updated)
+            state.copy(downloads = updated)
+        }
+    }
+
+    fun deleteDownload(id: String) {
+        _uiState.update { state ->
+            val updated = state.downloads.filterNot { it.id == id }
+            repository.saveDownloads(updated)
+            state.copy(downloads = updated)
+        }
+    }
+
+    // Settings
+    fun setAccentPreset(preset: AccentPreset) {
+        repository.saveAccentPreset(preset)
+        _uiState.update { it.copy(accentPreset = preset) }
+    }
+
+    fun setEffectsEnabled(enabled: Boolean) {
+        repository.saveEffectsEnabled(enabled)
+        _uiState.update { it.copy(effectsEnabled = enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        repository.saveHapticsEnabled(enabled)
+        _uiState.update { it.copy(hapticsEnabled = enabled) }
+    }
+
+    fun setSoundsEnabled(enabled: Boolean) {
+        repository.saveSoundsEnabled(enabled)
+        _uiState.update { it.copy(soundsEnabled = enabled) }
+    }
+
+    fun setAdBlockEnabled(enabled: Boolean) {
+        repository.saveAdBlockEnabled(enabled)
+        _uiState.update { it.copy(adBlockEnabled = enabled) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        repository.saveLanguage(language)
+        _uiState.update { it.copy(language = language) }
+    }
+
     fun clearHistory() {
         repository.clearHistory()
         _uiState.update { it.copy(history = emptyList()) }
@@ -369,6 +440,11 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(bookmarks = emptyList()) }
     }
 
+    fun clearDownloads() {
+        repository.clearDownloads()
+        _uiState.update { it.copy(downloads = emptyList()) }
+    }
+
     fun clearTabs() {
         repository.clearTabs()
         val fresh = BrowserTab(colorIndex = 0)
@@ -376,7 +452,7 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
         persistTabs()
     }
 
-    fun clearCookiesAndCache(onClearWebViews: () -> Unit) {
+    fun clearCacheCookies(onClearWebViews: () -> Unit) {
         runCatching {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
@@ -386,54 +462,41 @@ class PaperBrowserViewModel(application: Application) : AndroidViewModel(applica
 
     fun clearAllData(onClearWebViews: () -> Unit) {
         repository.clearAll()
-        clearCookiesAndCache(onClearWebViews)
+        clearCacheCookies(onClearWebViews)
         val fresh = BrowserTab(colorIndex = 0)
-        _uiState.update { state ->
-            state.copy(
+        _uiState.update {
+            it.copy(
                 tabs = listOf(fresh),
                 activeTabId = fresh.id,
                 bookmarks = emptyList(),
                 history = emptyList(),
-                shortcuts = defaultShortcuts()
+                downloads = emptyList(),
+                shortcuts = defaultShortcuts(),
+                totalBlockedCount = 0
             )
         }
         persistTabs()
     }
 
-    // Settings
-    fun setThemeMode(mode: ThemeMode) {
-        repository.saveThemeMode(mode)
-        _uiState.update { it.copy(themeMode = mode) }
-    }
-
-    fun setLanguage(language: AppLanguage) {
-        repository.saveLanguage(language)
-        _uiState.update { it.copy(language = language) }
-    }
-
-    fun toggleDarkPaper() {
-        val next = if (_uiState.value.themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK
-        setThemeMode(next)
-    }
-
-    fun handleBackPressed(
-        webCanGoBack: Boolean,
-        webGoBack: () -> Unit
-    ): Boolean {
-        val state = _uiState.value
-        if (state.showAddBookmarkDialog) {
+    fun handleBackPressed(webCanGoBack: Boolean, webGoBack: () -> Unit): Boolean {
+        val s = _uiState.value
+        if (s.showAddBookmarkDialog) {
             setAddBookmarkDialogVisible(false)
             return true
         }
-        if (state.showMenu) {
-            setMenuVisible(false)
+        if (s.showControlPanel) {
+            setControlPanelVisible(false)
             return true
         }
-        if (state.activeScreen != ActiveScreen.BROWSER) {
+        if (s.showSidePanel) {
+            closeSidePanel()
+            return true
+        }
+        if (s.activeScreen != ActiveScreen.BROWSER) {
             navigateToScreen(ActiveScreen.BROWSER)
             return true
         }
-        val tab = state.activeTab
+        val tab = s.activeTab
         if (tab.contentMode == TabContentMode.WEB && webCanGoBack) {
             webGoBack()
             return true

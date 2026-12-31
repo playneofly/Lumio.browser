@@ -18,32 +18,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,42 +35,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lumio.browser.data.ActiveScreen
 import com.lumio.browser.data.AppLanguage
-import com.lumio.browser.data.MascotMood
+import com.lumio.browser.data.SidePanelTab
 import com.lumio.browser.data.TabContentMode
-import com.lumio.browser.data.ThemeMode
 import com.lumio.browser.search.UrlUtils
-import com.lumio.browser.ui.PaperBrowserViewModel
-import com.lumio.browser.ui.components.BrowserBottomBar
-import com.lumio.browser.ui.components.BrowserTopBar
-import com.lumio.browser.ui.components.PaperGrainBackground
-import com.lumio.browser.ui.components.PaperMascot
-import com.lumio.browser.ui.components.PaperMenuDialog
-import com.lumio.browser.ui.components.paperCardSurface
-import com.lumio.browser.ui.i18n.LocalPaperStrings
-import com.lumio.browser.ui.i18n.stringsFor
-import com.lumio.browser.ui.screens.AddBookmarkDialog
-import com.lumio.browser.ui.screens.BookmarksScreen
+import com.lumio.browser.ui.VortexViewModel
+import com.lumio.browser.ui.components.AddBookmarkDialog
+import com.lumio.browser.ui.components.ControlPanelOverlay
+import com.lumio.browser.ui.components.SidePanelOverlay
+import com.lumio.browser.ui.components.VortexBottomBar
+import com.lumio.browser.ui.components.VortexGridBackground
+import com.lumio.browser.ui.components.VortexTopBar
+import com.lumio.browser.ui.i18n.LocalVortexStrings
+import com.lumio.browser.ui.i18n.vortexStringsFor
 import com.lumio.browser.ui.screens.BrowserWebView
-import com.lumio.browser.ui.screens.ErrorPageScreen
-import com.lumio.browser.ui.screens.HistoryScreen
 import com.lumio.browser.ui.screens.HomeScreen
 import com.lumio.browser.ui.screens.SettingsScreen
-import com.lumio.browser.ui.screens.TabsScreen
+import com.lumio.browser.ui.screens.SplashScreen
+import com.lumio.browser.ui.screens.Tabs3DScreen
+import com.lumio.browser.ui.screens.VortexErrorScreen
 import com.lumio.browser.ui.screens.WebViewHolder
-import com.lumio.browser.ui.theme.LocalPaperPalette
-import com.lumio.browser.ui.theme.PaperBrowserTheme
+import com.lumio.browser.ui.theme.VortexBrowserTheme
+import com.lumio.browser.ui.theme.VortexEffectsConfig
 
 class MainActivity : ComponentActivity() {
     private val webViewHolder = WebViewHolder()
@@ -94,56 +73,51 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
+        )
         incomingUrl = extractIntentUrl(intent)
 
         setContent {
-            val viewModel: PaperBrowserViewModel = viewModel()
+            val viewModel: VortexViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
-            val systemDark = isSystemInDarkTheme()
-            val isDark = when (state.themeMode) {
-                ThemeMode.SYSTEM -> systemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-
-            LaunchedEffect(isDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (isDark) {
-                        SystemBarStyle.dark(Color.Transparent.toArgb())
-                    } else {
-                        SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
-                    },
-                    navigationBarStyle = if (isDark) {
-                        SystemBarStyle.dark(Color.Transparent.toArgb())
-                    } else {
-                        SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
-                    }
-                )
-            }
+            var showSplash by remember { mutableStateOf(true) }
 
             LaunchedEffect(incomingUrl) {
                 val url = incomingUrl
                 if (!url.isNullOrBlank()) {
                     viewModel.addTab(initialUrl = url)
+                    showSplash = false
                     incomingUrl = null
                 }
             }
 
-            val strings = stringsFor(state.language)
+            val strings = vortexStringsFor(state.language)
             val layoutDirection = if (state.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
 
             CompositionLocalProvider(
-                LocalPaperStrings provides strings,
+                LocalVortexStrings provides strings,
                 LocalLayoutDirection provides layoutDirection
             ) {
-                PaperBrowserTheme(themeMode = state.themeMode) {
-                    PaperBrowserRoot(
-                        viewModel = viewModel,
-                        webViewHolder = webViewHolder,
-                        isDark = isDark,
-                        onExitApp = { finish() }
+                VortexBrowserTheme(
+                    accentPreset = state.accentPreset,
+                    language = state.language,
+                    effectsConfig = VortexEffectsConfig(
+                        effectsEnabled = state.effectsEnabled,
+                        hapticsEnabled = state.hapticsEnabled,
+                        soundsEnabled = state.soundsEnabled
                     )
+                ) {
+                    if (showSplash) {
+                        SplashScreen(onFinished = { showSplash = false })
+                    } else {
+                        VortexBrowserRoot(
+                            viewModel = viewModel,
+                            webViewHolder = webViewHolder,
+                            onExitApp = { finish() }
+                        )
+                    }
                 }
             }
         }
@@ -170,15 +144,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PaperBrowserRoot(
-    viewModel: PaperBrowserViewModel,
+private fun VortexBrowserRoot(
+    viewModel: VortexViewModel,
     webViewHolder: WebViewHolder,
-    isDark: Boolean,
     onExitApp: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val palette = LocalPaperPalette.current
-    val strings = LocalPaperStrings.current
+    val strings = LocalVortexStrings.current
     val context = LocalContext.current
     val activeTab = state.activeTab
 
@@ -196,9 +168,7 @@ private fun PaperBrowserRoot(
         val data = result.data
         val uris = buildList {
             data?.clipData?.let { clip ->
-                for (i in 0 until clip.itemCount) {
-                    add(clip.getItemAt(i).uri)
-                }
+                for (i in 0 until clip.itemCount) add(clip.getItemAt(i).uri)
             } ?: data?.data?.let { add(it) }
         }
         callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
@@ -210,13 +180,11 @@ private fun PaperBrowserRoot(
             webCanGoBack = activeWeb?.canGoBack() == true,
             webGoBack = { activeWeb?.goBack() }
         )
-        if (!handled) {
-            onExitApp()
-        }
+        if (!handled) onExitApp()
     }
 
-    PaperGrainBackground {
-        Column(
+    VortexGridBackground {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
@@ -225,9 +193,9 @@ private fun PaperBrowserRoot(
         ) {
             Crossfade(
                 targetState = state.activeScreen,
-                animationSpec = tween(durationMillis = 220),
-                modifier = Modifier.weight(1f),
-                label = "screenCrossfade"
+                animationSpec = tween(durationMillis = if (state.effectsEnabled) 220 else 0),
+                modifier = Modifier.fillMaxSize(),
+                label = "vortexScreenCrossfade"
             ) { screen ->
                 when (screen) {
                     ActiveScreen.BROWSER -> {
@@ -243,16 +211,16 @@ private fun PaperBrowserRoot(
                             activeTab.url.startsWith("https://", ignoreCase = true)
 
                         Column(modifier = Modifier.fillMaxSize()) {
-                            BrowserTopBar(
+                            VortexTopBar(
                                 addressText = addressText,
                                 isHttps = isHttps,
                                 isLoading = activeTab.isLoading,
                                 progress = activeTab.progress,
+                                shieldActive = state.adBlockEnabled,
+                                blockedCount = if (activeTab.contentMode == TabContentMode.WEB) activeTab.blockedOnTab else state.totalBlockedCount,
                                 onAddressSubmit = { raw ->
                                     val navUrl = viewModel.submitInput(raw, activeTab.id)
-                                    if (navUrl != null) {
-                                        webViewHolder.get(activeTab.id)?.loadUrl(navUrl)
-                                    }
+                                    if (navUrl != null) webViewHolder.get(activeTab.id)?.loadUrl(navUrl)
                                 },
                                 onReloadOrStop = {
                                     when (activeTab.contentMode) {
@@ -269,7 +237,8 @@ private fun PaperBrowserRoot(
                                         }
                                         TabContentMode.HOME -> Unit
                                     }
-                                }
+                                },
+                                onOpenControlPanel = { viewModel.setControlPanelVisible(true) }
                             )
 
                             Box(modifier = Modifier.weight(1f)) {
@@ -280,20 +249,14 @@ private fun PaperBrowserRoot(
                                             isLoading = activeTab.isLoading,
                                             onSearchOrNavigate = { raw ->
                                                 val navUrl = viewModel.submitInput(raw, activeTab.id)
-                                                if (navUrl != null) {
-                                                    webViewHolder.get(activeTab.id)?.loadUrl(navUrl)
-                                                }
+                                                if (navUrl != null) webViewHolder.get(activeTab.id)?.loadUrl(navUrl)
                                             },
-                                            onShortcutClick = { shortcut ->
-                                                viewModel.openUrl(shortcut.url, shortcut.title, activeTab.id)
-                                                webViewHolder.get(activeTab.id)?.loadUrl(shortcut.url)
+                                            onShortcutClick = { sc ->
+                                                viewModel.openUrl(sc.url, sc.title, activeTab.id)
+                                                webViewHolder.get(activeTab.id)?.loadUrl(sc.url)
                                             },
-                                            onSaveShortcut = { id, title, url ->
-                                                viewModel.saveShortcut(id, title, url)
-                                            },
-                                            onDeleteShortcut = { id ->
-                                                viewModel.deleteShortcut(id)
-                                            }
+                                            onSaveShortcut = { id, title, url -> viewModel.saveShortcut(id, title, url) },
+                                            onDeleteShortcut = { id -> viewModel.deleteShortcut(id) }
                                         )
                                     }
 
@@ -302,30 +265,27 @@ private fun PaperBrowserRoot(
                                             tabId = activeTab.id,
                                             initialUrl = activeTab.url,
                                             holder = webViewHolder,
-                                            onPageStarted = { url ->
-                                                viewModel.onWebPageStarted(activeTab.id, url)
-                                            },
+                                            adBlockEnabled = state.adBlockEnabled,
+                                            onBlockedRequest = { tabId -> viewModel.recordBlockedRequest(tabId) },
+                                            onPageStarted = { url -> viewModel.onWebPageStarted(activeTab.id, url) },
                                             onPageFinished = { url, title, canBack, canForward ->
                                                 viewModel.onWebPageFinished(activeTab.id, url, title, canBack, canForward)
                                             },
-                                            onProgressChanged = { progress ->
-                                                viewModel.onWebProgressChanged(activeTab.id, progress)
-                                            },
-                                            onTitleReceived = { title ->
-                                                viewModel.onWebTitleReceived(activeTab.id, title)
-                                            },
-                                            onPageError = { errorInfo ->
-                                                viewModel.onWebError(activeTab.id, errorInfo)
-                                            },
+                                            onProgressChanged = { progress -> viewModel.onWebProgressChanged(activeTab.id, progress) },
+                                            onTitleReceived = { title -> viewModel.onWebTitleReceived(activeTab.id, title) },
+                                            onPageError = { err -> viewModel.onWebError(activeTab.id, err) },
                                             onDownloadRequested = { url, userAgent, contentDisposition, mimeType ->
-                                                startPaperDownload(
+                                                startVortexDownload(
                                                     context = context,
                                                     url = url,
                                                     userAgent = userAgent,
                                                     contentDisposition = contentDisposition,
                                                     mimeType = mimeType,
                                                     startedMessage = strings.downloadStarted,
-                                                    failedMessage = strings.downloadFailed
+                                                    failedMessage = strings.downloadFailed,
+                                                    onStarted = { fileName ->
+                                                        viewModel.recordDownload(fileName, url, mimeType)
+                                                    }
                                                 )
                                             },
                                             onShowFileChooser = { callback, intent ->
@@ -342,54 +302,12 @@ private fun PaperBrowserRoot(
                                                 launched
                                             }
                                         )
-
-                                        // Floating paper-plane mascot badge while page loads
-                                        this@Column.AnimatedVisibility(
-                                            visible = activeTab.isLoading,
-                                            enter = fadeIn() + slideInVertically { -it / 2 } + scaleIn(initialScale = 0.85f),
-                                            exit = fadeOut() + slideOutVertically { -it / 2 } + scaleOut(targetScale = 0.85f),
-                                            modifier = Modifier
-                                                .align(Alignment.TopCenter)
-                                                .padding(top = 12.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .paperCardSurface(
-                                                        fillColor = palette.yellow,
-                                                        outlineColor = palette.ink,
-                                                        shadowColor = palette.shadow,
-                                                        cornerRadius = 18.dp,
-                                                        borderWidth = 2.dp,
-                                                        shadowOffsetX = 3.dp,
-                                                        shadowOffsetY = 3.dp,
-                                                        wobble = 0.8.dp,
-                                                        seed = 1201
-                                                    )
-                                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.Center
-                                            ) {
-                                                PaperMascot(
-                                                    modifier = Modifier.size(32.dp),
-                                                    mood = MascotMood.HAPPY,
-                                                    isFoldingPlane = true
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = strings.loadingPaper,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = palette.onPastel
-                                                )
-                                            }
-                                        }
                                     }
 
                                     TabContentMode.ERROR -> {
                                         val err = activeTab.errorInfo
-                                        ErrorPageScreen(
+                                        VortexErrorScreen(
                                             isOffline = err?.isOffline == true,
-                                            title = if (err?.isOffline == true) strings.offlineTitle else strings.pageErrorTitle,
-                                            body = if (err?.isOffline == true) strings.offlineBody else strings.pageErrorBody,
                                             detail = err?.url.orEmpty().ifBlank { err?.description.orEmpty() },
                                             onRetry = {
                                                 val retryUrl = err?.url.orEmpty().ifBlank { activeTab.url }
@@ -405,10 +323,8 @@ private fun PaperBrowserRoot(
                             }
 
                             val activeWeb = webViewHolder.get(activeTab.id)
-                            BrowserBottomBar(
-                                canGoBack = (activeTab.contentMode == TabContentMode.WEB && (activeTab.canGoBack || activeWeb?.canGoBack() == true)) ||
-                                    activeTab.contentMode == TabContentMode.WEB ||
-                                    activeTab.contentMode == TabContentMode.ERROR,
+                            VortexBottomBar(
+                                canGoBack = activeTab.contentMode == TabContentMode.WEB || activeTab.contentMode == TabContentMode.ERROR,
                                 canGoForward = activeTab.contentMode == TabContentMode.WEB &&
                                     (activeTab.canGoForward || activeWeb?.canGoForward() == true),
                                 tabCount = state.tabs.size,
@@ -426,13 +342,14 @@ private fun PaperBrowserRoot(
                                 },
                                 onHome = { viewModel.goHome(activeTab.id) },
                                 onTabs = { viewModel.navigateToScreen(ActiveScreen.TABS) },
-                                onMenu = { viewModel.setMenuVisible(true) }
+                                onSidePanel = { viewModel.openSidePanel(SidePanelTab.BOOKMARKS) },
+                                onControlPanel = { viewModel.setControlPanelVisible(true) }
                             )
                         }
                     }
 
                     ActiveScreen.TABS -> {
-                        TabsScreen(
+                        Tabs3DScreen(
                             tabs = state.tabs,
                             activeTabId = state.activeTabId,
                             onSelectTab = { id -> viewModel.selectTab(id) },
@@ -445,46 +362,21 @@ private fun PaperBrowserRoot(
                         )
                     }
 
-                    ActiveScreen.BOOKMARKS -> {
-                        BookmarksScreen(
-                            bookmarks = state.bookmarks,
-                            onOpenBookmark = { bm ->
-                                viewModel.openUrl(bm.url, bm.title, activeTab.id)
-                                webViewHolder.get(activeTab.id)?.loadUrl(bm.url)
-                            },
-                            onAddBookmark = { title, url ->
-                                viewModel.addOrUpdateBookmark(title, url)
-                                Toast.makeText(context, strings.bookmarkSaved, Toast.LENGTH_SHORT).show()
-                            },
-                            onDeleteBookmark = { id ->
-                                viewModel.removeBookmark(id)
-                            },
-                            onBack = { viewModel.navigateToScreen(ActiveScreen.BROWSER) }
-                        )
-                    }
-
-                    ActiveScreen.HISTORY -> {
-                        HistoryScreen(
-                            history = state.history,
-                            onOpenHistory = { item ->
-                                viewModel.openUrl(item.url, item.title, activeTab.id)
-                                webViewHolder.get(activeTab.id)?.loadUrl(item.url)
-                            },
-                            onDeleteItem = { id -> viewModel.deleteHistoryItem(id) },
-                            onClearAll = {
-                                viewModel.clearHistory()
-                                Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
-                            },
-                            onBack = { viewModel.navigateToScreen(ActiveScreen.BROWSER) }
-                        )
-                    }
-
                     ActiveScreen.SETTINGS -> {
                         SettingsScreen(
-                            themeMode = state.themeMode,
+                            accentPreset = state.accentPreset,
+                            effectsEnabled = state.effectsEnabled,
+                            hapticsEnabled = state.hapticsEnabled,
+                            soundsEnabled = state.soundsEnabled,
+                            adBlockEnabled = state.adBlockEnabled,
+                            totalBlocked = state.totalBlockedCount,
                             language = state.language,
-                            onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
-                            onLanguageChange = { lang -> viewModel.setLanguage(lang) },
+                            onAccentChange = { viewModel.setAccentPreset(it) },
+                            onEffectsChange = { viewModel.setEffectsEnabled(it) },
+                            onHapticsChange = { viewModel.setHapticsEnabled(it) },
+                            onSoundsChange = { viewModel.setSoundsEnabled(it) },
+                            onAdBlockChange = { viewModel.setAdBlockEnabled(it) },
+                            onLanguageChange = { viewModel.setLanguage(it) },
                             onClearHistory = {
                                 viewModel.clearHistory()
                                 Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
@@ -493,13 +385,17 @@ private fun PaperBrowserRoot(
                                 viewModel.clearBookmarks()
                                 Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
                             },
+                            onClearDownloads = {
+                                viewModel.clearDownloads()
+                                Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
+                            },
                             onClearTabs = {
                                 webViewHolder.clearAll()
                                 viewModel.clearTabs()
                                 Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
                             },
                             onClearCacheCookies = {
-                                viewModel.clearCookiesAndCache { webViewHolder.clearAll() }
+                                viewModel.clearCacheCookies { webViewHolder.clearAll() }
                                 Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
                             },
                             onClearAll = {
@@ -511,59 +407,81 @@ private fun PaperBrowserRoot(
                     }
                 }
             }
-        }
-    }
 
-    if (state.showMenu) {
-        val currentUrl = if (activeTab.contentMode == TabContentMode.WEB) activeTab.url else ""
-        val isBookmarked = currentUrl.isNotBlank() && viewModel.isUrlBookmarked(currentUrl)
-        PaperMenuDialog(
-            canBookmarkCurrent = currentUrl.isNotBlank(),
-            isBookmarked = isBookmarked,
-            canShare = currentUrl.isNotBlank(),
-            isDark = isDark,
-            language = state.language,
-            onDismiss = { viewModel.setMenuVisible(false) },
-            onNewTab = { viewModel.addTab() },
-            onToggleBookmark = {
-                if (isBookmarked) {
-                    viewModel.removeBookmarkByUrl(currentUrl)
-                    viewModel.setMenuVisible(false)
-                    Toast.makeText(context, strings.bookmarkRemoved, Toast.LENGTH_SHORT).show()
-                } else {
-                    viewModel.addOrUpdateBookmark(activeTab.title, currentUrl)
-                    viewModel.setMenuVisible(false)
+            // Sliding Side Panel: Bookmarks, History, Downloads
+            SidePanelOverlay(
+                visible = state.showSidePanel,
+                selectedTab = state.sidePanelTab,
+                bookmarks = state.bookmarks,
+                history = state.history,
+                downloads = state.downloads,
+                onSelectTab = { viewModel.setSidePanelTab(it) },
+                onDismiss = { viewModel.closeSidePanel() },
+                onOpenUrl = { url, title ->
+                    viewModel.openUrl(url, title, activeTab.id)
+                    webViewHolder.get(activeTab.id)?.loadUrl(url)
+                },
+                onAddBookmark = { title, url ->
+                    viewModel.addOrUpdateBookmark(title, url)
                     Toast.makeText(context, strings.bookmarkSaved, Toast.LENGTH_SHORT).show()
+                },
+                onDeleteBookmark = { viewModel.removeBookmark(it) },
+                onDeleteHistory = { viewModel.deleteHistoryItem(it) },
+                onClearHistory = {
+                    viewModel.clearHistory()
+                    Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
+                },
+                onDeleteDownload = { viewModel.deleteDownload(it) },
+                onClearDownloads = {
+                    viewModel.clearDownloads()
+                    Toast.makeText(context, strings.dataCleared, Toast.LENGTH_SHORT).show()
                 }
-            },
-            onOpenBookmarks = { viewModel.navigateToScreen(ActiveScreen.BOOKMARKS) },
-            onOpenHistory = { viewModel.navigateToScreen(ActiveScreen.HISTORY) },
-            onShare = {
-                viewModel.setMenuVisible(false)
-                if (currentUrl.isNotBlank()) {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
-                        putExtra(Intent.EXTRA_TEXT, currentUrl)
+            )
+
+            // Sliding Gaming Control Panel: Real Battery, App RAM, Ad Shield, Quick Accent/FX
+            val currentUrl = if (activeTab.contentMode == TabContentMode.WEB) activeTab.url else ""
+            val isBookmarked = currentUrl.isNotBlank() && viewModel.isUrlBookmarked(currentUrl)
+            ControlPanelOverlay(
+                visible = state.showControlPanel,
+                accentPreset = state.accentPreset,
+                effectsEnabled = state.effectsEnabled,
+                adBlockEnabled = state.adBlockEnabled,
+                totalBlocked = state.totalBlockedCount,
+                tabBlocked = activeTab.blockedOnTab,
+                canBookmarkCurrent = currentUrl.isNotBlank(),
+                isBookmarked = isBookmarked,
+                canShare = currentUrl.isNotBlank(),
+                onDismiss = { viewModel.setControlPanelVisible(false) },
+                onAccentChange = { viewModel.setAccentPreset(it) },
+                onEffectsChange = { viewModel.setEffectsEnabled(it) },
+                onAdBlockChange = { viewModel.setAdBlockEnabled(it) },
+                onNewTab = { viewModel.addTab() },
+                onToggleBookmark = {
+                    if (isBookmarked) {
+                        viewModel.removeBookmarkByUrl(currentUrl)
+                        Toast.makeText(context, strings.bookmarkRemoved, Toast.LENGTH_SHORT).show()
+                    } else {
+                        viewModel.addOrUpdateBookmark(activeTab.title, currentUrl)
+                        Toast.makeText(context, strings.bookmarkSaved, Toast.LENGTH_SHORT).show()
                     }
-                    runCatching {
-                        context.startActivity(Intent.createChooser(shareIntent, strings.share))
+                    viewModel.setControlPanelVisible(false)
+                },
+                onShare = {
+                    viewModel.setControlPanelVisible(false)
+                    if (currentUrl.isNotBlank()) {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
+                            putExtra(Intent.EXTRA_TEXT, currentUrl)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, strings.share)) }
+                    } else {
+                        Toast.makeText(context, strings.noUrlToShare, Toast.LENGTH_SHORT).show()
                     }
-                } else {
-                    Toast.makeText(context, strings.copiedOrEmpty, Toast.LENGTH_SHORT).show()
-                }
-            },
-            onToggleDarkPaper = {
-                viewModel.toggleDarkPaper()
-                viewModel.setMenuVisible(false)
-            },
-            onToggleLanguage = {
-                val next = if (state.language == AppLanguage.EN) AppLanguage.FA else AppLanguage.EN
-                viewModel.setLanguage(next)
-                viewModel.setMenuVisible(false)
-            },
-            onOpenSettings = { viewModel.navigateToScreen(ActiveScreen.SETTINGS) }
-        )
+                },
+                onOpenSettings = { viewModel.navigateToScreen(ActiveScreen.SETTINGS) }
+            )
+        }
     }
 
     if (state.showAddBookmarkDialog) {
@@ -579,14 +497,15 @@ private fun PaperBrowserRoot(
     }
 }
 
-private fun startPaperDownload(
+private fun startVortexDownload(
     context: Context,
     url: String,
     userAgent: String,
     contentDisposition: String,
     mimeType: String,
     startedMessage: String,
-    failedMessage: String
+    failedMessage: String,
+    onStarted: (String) -> Unit
 ) {
     runCatching {
         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
@@ -603,6 +522,7 @@ private fun startPaperDownload(
         }
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         dm.enqueue(request)
+        onStarted(fileName)
         Toast.makeText(context, "$startedMessage: $fileName", Toast.LENGTH_SHORT).show()
     }.onFailure {
         Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()

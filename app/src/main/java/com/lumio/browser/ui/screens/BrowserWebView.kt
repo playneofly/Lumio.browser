@@ -10,15 +10,19 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lumio.browser.data.PageErrorInfo
+import com.lumio.browser.search.AdTrackerBlocker
 import com.lumio.browser.search.UrlUtils
 
 class WebViewHolder {
@@ -60,6 +64,8 @@ fun BrowserWebView(
     tabId: String,
     initialUrl: String,
     holder: WebViewHolder,
+    adBlockEnabled: Boolean,
+    onBlockedRequest: (tabId: String) -> Unit,
     onPageStarted: (url: String) -> Unit,
     onPageFinished: (url: String, title: String, canBack: Boolean, canForward: Boolean) -> Unit,
     onProgressChanged: (progress: Int) -> Unit,
@@ -69,6 +75,9 @@ fun BrowserWebView(
     onShowFileChooser: (ValueCallback<Array<Uri>>, Intent) -> Boolean,
     modifier: Modifier = Modifier
 ) {
+    val currentAdBlock by rememberUpdatedState(adBlockEnabled)
+    val currentOnBlocked by rememberUpdatedState(onBlockedRequest)
+
     key(tabId) {
         AndroidView(
             modifier = modifier.fillMaxSize(),
@@ -98,8 +107,20 @@ fun BrowserWebView(
                     var lastEarlyInjectUrl: String? = null
                     var lastEarlyInjectTime = 0L
 
-                    // Only hides logo/header branding on search result pages; never alters other websites or sign-in pages.
                     webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): WebResourceResponse? {
+                            if (currentAdBlock && request != null && !request.isForMainFrame) {
+                                if (AdTrackerBlocker.shouldBlock(request.url)) {
+                                    post { currentOnBlocked(tabId) }
+                                    return AdTrackerBlocker.emptyResponse()
+                                }
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+
                         override fun shouldOverrideUrlLoading(
                             view: WebView?,
                             request: WebResourceRequest?
