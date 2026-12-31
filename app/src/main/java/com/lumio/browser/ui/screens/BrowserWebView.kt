@@ -88,6 +88,28 @@ fun BrowserWebView(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+
+                    // Keep Compose/parent containers from stealing vertical page gestures.
+                    // WebView must own the drag gesture so long search pages can scroll normally.
+                    isVerticalScrollBarEnabled = true
+                    isHorizontalScrollBarEnabled = false
+                    overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                    isNestedScrollingEnabled = false
+                    setOnTouchListener { view, event ->
+                        when (event.actionMasked) {
+                            android.view.MotionEvent.ACTION_DOWN,
+                            android.view.MotionEvent.ACTION_MOVE,
+                            android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+                                view.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                            android.view.MotionEvent.ACTION_UP,
+                            android.view.MotionEvent.ACTION_CANCEL -> {
+                                view.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
+                        }
+                        false
+                    }
+
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
