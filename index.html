@@ -3,40 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Lumio Browser — a simple way to search the web with Google.">
-  <title>Lumio Browser</title>
+  <meta name="theme-color" content="#FBF4E4">
+  <meta name="description" content="Paper Browser — a playful cartoon paper-cutout web browser.">
+  <title>Paper Browser</title>
   <style>
-    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #fff; color: #202124; }
-    main { width: min(100%, 620px); text-align: center; transform: translateY(-4vh); }
-    .mark { width: 52px; height: 52px; display: grid; place-items: center; margin: 0 auto 18px; border-radius: 17px; color: white; font-size: 27px; font-weight: 750; letter-spacing: -2px; background: linear-gradient(145deg, #6d8cff, #7255d9); box-shadow: 0 8px 22px #7255d92b; }
-    h1 { margin: 0; font-size: clamp(32px, 7vw, 43px); letter-spacing: -1.8px; font-weight: 720; }
-    .subtitle { margin: 10px 0 30px; color: #70757a; font-size: 14px; }
-    form { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 7px 6px 19px; border: 1px solid #dadce0; border-radius: 999px; background: #fff; box-shadow: 0 2px 8px #0000000b; transition: box-shadow .18s, border-color .18s; }
-    form:focus-within { border-color: transparent; box-shadow: 0 2px 12px #00000024; }
-    .search-icon { flex: 0 0 auto; color: #80868b; font-size: 19px; }
-    input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #202124; font: inherit; font-size: 16px; }
-    input::placeholder { color: #9aa0a6; }
-    button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: #202124; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .18s, transform .18s; }
-    button:hover { background: #3c4043; }
-    button:active { transform: scale(.97); }
-    footer { margin-top: 25px; color: #9aa0a6; font-size: 12px; }
-    @media (max-width: 440px) { body { padding: 18px; } form { gap: 8px; padding-left: 15px; } button { padding: 0 16px; } }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #FBF4E4; color: #1C1B18; }
+    main { width: min(100%, 540px); text-align: center; background: #FFFDF7; border: 3px solid #1C1B18; border-radius: 20px; padding: 36px 28px; box-shadow: 7px 7px 0 #1C1B18; }
+    h1 { margin: 12px 0 8px; font-size: clamp(28px, 6vw, 40px); }
+    p { margin: 0; color: #5D574B; font-size: 15px; line-height: 1.5; }
+    .badge { display: inline-block; margin-top: 18px; padding: 8px 16px; background: #FFE07D; border: 2px solid #1C1B18; border-radius: 12px; box-shadow: 3px 3px 0 #1C1B18; font-weight: 700; font-size: 13px; }
   </style>
 </head>
 <body>
   <main>
-    <div class="mark" aria-hidden="true">L</div>
-    <h1>Lumio Browser</h1>
-    <p class="subtitle">A simple way to search the web.</p>
-    <form action="https://www.google.com/search" method="get" role="search">
-      <span class="search-icon" aria-hidden="true">⌕</span>
-      <input type="search" name="q" placeholder="Search with Google" aria-label="Search with Google" autocomplete="off" autofocus required>
-      <button type="submit">Search</button>
-    </form>
-    <footer>Powered by Google Search</footer>
+    <h1>Paper Browser</h1>
+    <p>Cut, fold, and browse lightly. Install the Android app to explore the full paper-cutout browser experience with stacked tabs, sticky-note bookmarks, and Persian RTL support.</p>
+    <div class="badge">Local &amp; Private</div>
   </main>
 </body>
 </html>
