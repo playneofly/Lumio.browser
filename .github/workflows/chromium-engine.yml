@@ -1,59 +1,55 @@
-name: Chromium Android - free runner capacity probe
+name: Chromium Android - real build attempt
 
 on:
   workflow_dispatch:
   push:
     paths:
       - ".github/workflows/chromium-engine.yml"
+      - "scripts/bootstrap-chromium-android.sh"
 
 permissions:
   contents: read
 
 jobs:
-  capacity-probe:
+  chromium-arm64:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 360
     steps:
-      - name: Measure usable GitHub runner resources
+      - name: Checkout Vortex repository
+        uses: actions/checkout@v4
+
+      - name: Free preinstalled runner storage
         shell: bash
         run: |
           set -euo pipefail
-
-          echo "===== RUNNER ====="
-          echo "OS: $(. /etc/os-release && echo "$PRETTY_NAME")"
-          echo "CPU cores: $(nproc)"
-          echo
-          echo "===== DISK BEFORE CLEANUP ====="
-          df -h /
-          echo
-          echo "===== MEMORY ====="
-          free -h
-          echo "RAM_GB=$(awk '/MemTotal/ { printf "%.1f", $2 / 1024 / 1024 }' /proc/meminfo)"
-          echo
-          echo "===== LARGE PREINSTALLED DIRECTORIES ====="
-          for path in /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /usr/local/share/boost /usr/local/lib/node_modules; do
-            if [ -d "$path" ]; then
-              sudo du -sh "$path" 2>/dev/null || true
-            fi
-          done
-
-          echo
-          echo "===== SAFE CACHE CLEANUP ====="
           sudo apt-get clean || true
           sudo rm -rf /var/lib/apt/lists/* || true
           docker system prune -af --volumes 2>/dev/null || true
-
-          echo
-          echo "===== DISK AFTER CLEANUP ====="
+          echo "===== AVAILABLE RESOURCES ====="
           df -h /
-          FREE_GB="$(df -BG --output=avail / | tail -1 | tr -dc '0-9')"
-          echo "FREE_DISK_GB=$FREE_GB"
+          free -h
+          echo "CPU_CORES=$(nproc)"
+          echo "FREE_DISK_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')"
 
-          echo
-          echo "===== DECISION ====="
-          if (( FREE_GB >= 100 )); then
-            echo "Enough free disk for the next controlled Chromium checkout experiment."
-          else
-            echo "The free standard runner is still below the conservative 100 GB Chromium build requirement."
-            echo "No Chromium source was downloaded and no paid runner was used."
+      - name: Checkout Chromium and build Android ARM64 Content Shell
+        shell: bash
+        env:
+          CHROMIUM_WORK_DIR: ${{ runner.temp }}/chromium-work
+        run: |
+          set -euo pipefail
+          FREE_GB="$(df -BG --output=avail / | tail -1 | tr -dc '0-9')"
+          if (( FREE_GB < 80 )); then
+            echo "Not enough initial free disk for a safe Chromium checkout: ${FREE_GB}GB"
+            exit 1
           fi
+          chmod +x scripts/bootstrap-chromium-android.sh
+          scripts/bootstrap-chromium-android.sh
+
+      - name: Report disk after Chromium attempt
+        if: always()
+        shell: bash
+        run: |
+          echo "===== FINAL DISK ====="
+          df -h /
+          echo "===== MEMORY ====="
+          free -h
