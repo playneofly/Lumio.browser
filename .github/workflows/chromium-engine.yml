@@ -1,0 +1,57 @@
+name: Chromium Android ARM64 - capacity check and build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/bootstrap-chromium-android.sh"
+      - ".github/workflows/chromium-engine.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  chromium-android:
+    # GitHub-hosted runners are ephemeral. This job deliberately checks capacity
+    # before downloading Chromium so it does not waste the runner on an impossible build.
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check runner capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Disk ==="
+          df -h /
+          FREE_GB="$(df -BG --output=avail / | tail -1 | tr -dc '0-9')"
+          echo "=== Memory ==="
+          free -h
+          MEM_GB="$(awk '/MemTotal/ { printf "%d", $2 / 1024 / 1024 }' /proc/meminfo)"
+          echo "Available disk: ${FREE_GB} GB"
+          echo "Total RAM: ${MEM_GB} GB"
+          if (( FREE_GB < 100 )); then
+            echo "::error::Chromium Android source checkout and build need a much larger disk than this runner provides (preflight requires at least 100 GB free; found ${FREE_GB} GB). No source download was started."
+            exit 1
+          fi
+          if (( MEM_GB < 16 )); then
+            echo "::error::Chromium Android build requires at least 16 GB RAM for this pipeline; found ${MEM_GB} GB."
+            exit 1
+          fi
+
+      - name: Checkout Vortex
+        uses: actions/checkout@v4
+
+      - name: Install Chromium Android build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y git python3 curl lsb-release sudo
+
+      - name: Bootstrap and build Chromium Content Shell for ARM64
+        shell: bash
+        env:
+          CHROMIUM_WORK_DIR: ${{ runner.temp }}/vortex-chromium
+        run: |
+          set -euo pipefail
+          bash scripts/bootstrap-chromium-android.sh
