@@ -1,57 +1,59 @@
-name: Chromium Android ARM64 - capacity check and build
+name: Chromium Android - free runner capacity probe
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - "scripts/bootstrap-chromium-android.sh"
       - ".github/workflows/chromium-engine.yml"
 
 permissions:
   contents: read
 
 jobs:
-  chromium-android:
-    # GitHub-hosted runners are ephemeral. This job deliberately checks capacity
-    # before downloading Chromium so it does not waste the runner on an impossible build.
+  capacity-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 10
     steps:
-      - name: Check runner capacity
+      - name: Measure usable GitHub runner resources
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== Disk ==="
+
+          echo "===== RUNNER ====="
+          echo "OS: $(. /etc/os-release && echo "$PRETTY_NAME")"
+          echo "CPU cores: $(nproc)"
+          echo
+          echo "===== DISK BEFORE CLEANUP ====="
+          df -h /
+          echo
+          echo "===== MEMORY ====="
+          free -h
+          echo "RAM_GB=$(awk '/MemTotal/ { printf "%.1f", $2 / 1024 / 1024 }' /proc/meminfo)"
+          echo
+          echo "===== LARGE PREINSTALLED DIRECTORIES ====="
+          for path in /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /usr/local/share/boost /usr/local/lib/node_modules; do
+            if [ -d "$path" ]; then
+              sudo du -sh "$path" 2>/dev/null || true
+            fi
+          done
+
+          echo
+          echo "===== SAFE CACHE CLEANUP ====="
+          sudo apt-get clean || true
+          sudo rm -rf /var/lib/apt/lists/* || true
+          docker system prune -af --volumes 2>/dev/null || true
+
+          echo
+          echo "===== DISK AFTER CLEANUP ====="
           df -h /
           FREE_GB="$(df -BG --output=avail / | tail -1 | tr -dc '0-9')"
-          echo "=== Memory ==="
-          free -h
-          MEM_GB="$(awk '/MemTotal/ { printf "%d", $2 / 1024 / 1024 }' /proc/meminfo)"
-          echo "Available disk: ${FREE_GB} GB"
-          echo "Total RAM: ${MEM_GB} GB"
-          if (( FREE_GB < 100 )); then
-            echo "::error::Chromium Android source checkout and build need a much larger disk than this runner provides (preflight requires at least 100 GB free; found ${FREE_GB} GB). No source download was started."
-            exit 1
+          echo "FREE_DISK_GB=$FREE_GB"
+
+          echo
+          echo "===== DECISION ====="
+          if (( FREE_GB >= 100 )); then
+            echo "Enough free disk for the next controlled Chromium checkout experiment."
+          else
+            echo "The free standard runner is still below the conservative 100 GB Chromium build requirement."
+            echo "No Chromium source was downloaded and no paid runner was used."
           fi
-          if (( MEM_GB < 16 )); then
-            echo "::error::Chromium Android build requires at least 16 GB RAM for this pipeline; found ${MEM_GB} GB."
-            exit 1
-          fi
-
-      - name: Checkout Vortex
-        uses: actions/checkout@v4
-
-      - name: Install Chromium Android build dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y git python3 curl lsb-release sudo
-
-      - name: Bootstrap and build Chromium Content Shell for ARM64
-        shell: bash
-        env:
-          CHROMIUM_WORK_DIR: ${{ runner.temp }}/vortex-chromium
-        run: |
-          set -euo pipefail
-          bash scripts/bootstrap-chromium-android.sh
