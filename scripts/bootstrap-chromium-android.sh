@@ -21,12 +21,15 @@ export PATH="$DEPOT_TOOLS_DIR:$PATH"
 export DEPOT_TOOLS_UPDATE=0
 
 if [[ ! -d "$SRC_DIR/.git" ]]; then
-  mkdir -p "$SRC_DIR"
-  cd "$SRC_DIR"
+  if [[ -d "$SRC_DIR" && -n "$(ls -A "$SRC_DIR")" ]]; then
+    echo "Chromium source directory exists but is not a Git checkout: $SRC_DIR" >&2
+    exit 1
+  fi
+  cd "$WORK_DIR"
   fetch --nohooks android
-else
-  cd "$SRC_DIR"
 fi
+
+cd "$SRC_DIR"
 
 # Sync Chromium's pinned third-party dependencies and Android build tools.
 gclient sync --no-history
