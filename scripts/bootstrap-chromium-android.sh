@@ -18,6 +18,10 @@ if [[ ! -d "$DEPOT_TOOLS_DIR/.git" ]]; then
 fi
 
 export PATH="$DEPOT_TOOLS_DIR:$PATH"
+
+# First invocation bootstraps depot_tools' bundled Python runtime and helpers.
+# Do this before calling fetch; fetch itself cannot run until bootstrap completes.
+gclient --version
 export DEPOT_TOOLS_UPDATE=0
 
 if [[ ! -d "$SRC_DIR/.git" ]]; then
